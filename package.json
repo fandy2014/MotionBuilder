@@ -1,7 +1,7 @@
 {
   "name": "video-generator",
   "version": "1.0.0",
-  "description": "My Remotion video",
+  "description": "Studio animasi Laravel dengan mesin render Remotion",
   "repository": {},
   "license": "UNLICENSED",
   "engines": {
@@ -30,7 +30,10 @@
     "typescript": "5.9.3"
   },
   "scripts": {
-    "dev": "remotion studio",
+    "start": "php artisan serve",
+    "dev": "php artisan serve",
+    "worker": "php artisan queue:work database --queue=default --tries=1 --timeout=14400 --sleep=2",
+    "remotion:studio": "remotion studio",
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
     "lint": "eslint src && tsc"

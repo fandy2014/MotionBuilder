@@ -1,58 +1,34 @@
-# Animasi SRT
+# MotionBuilder · Studio Animasi
 
-Aplikasi SaaS untuk animasi.srt.si berada di [laravel](laravel/README.md). Panduan tersebut mencakup instalasi, impor data lama, dashboard admin dan member, antrean render, serta perpindahan domain.
+MotionBuilder adalah aplikasi Laravel 13 untuk animasi.srt.si. Member membuat video, meninjau naskah, melanjutkan seri, dan mengunduh paket siap unggah. Laravel menangani halaman web, API, autentikasi, kuota, dan antrean SQLite. Worker menjalankan mesin video Node.js dan Remotion.
 
-## Mesin video Remotion
+## Menjalankan aplikasi lokal
 
-<p align="center">
-  <a href="https://github.com/remotion-dev/logo">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://github.com/remotion-dev/logo/raw/main/animated-logo-banner-dark.apng">
-      <img alt="Animated Remotion Logo" src="https://github.com/remotion-dev/logo/raw/main/animated-logo-banner-light.gif">
-    </picture>
-  </a>
-</p>
+Dari akar repo, pasang dependensi PHP dan Node sesuai versi di `laravel/composer.json` dan `package.json`.
 
-Welcome to your Remotion project!
-
-## Commands
-
-**Install Dependencies**
-
-```console
-npm i --loglevel=error
+```sh
+composer --working-dir=laravel install
+npm ci
+cp -n laravel/.env.example laravel/.env
 ```
 
-**Start Preview**
+Untuk HTTP lokal, atur `APP_ENV=local`, `APP_URL=http://127.0.0.1:8000`, dan `SESSION_SECURE_COOKIE=false` di `laravel/.env`. Pada instalasi baru dengan `APP_KEY` kosong, jalankan `php artisan key:generate` sekali. Pertahankan kunci yang sudah ada saat memindahkan instalasi.
 
-```console
+```sh
+touch laravel/database/database.sqlite
+php artisan migrate
 npm run dev
 ```
 
-**Render video**
+Buka `http://127.0.0.1:8000/register` untuk membuat akun member. Jalankan `npm run worker` di terminal kedua untuk memproses antrean. Untuk membuka editor Remotion secara terpisah, gunakan `npm run remotion:studio`.
 
-```console
-npx remotion render
+## Migrasi dari aplikasi lama
+
+Gunakan snapshot data lama yang diambil setelah render selesai. Buat admin tujuan dengan `php artisan studio:admin EMAIL_ADMIN`. Dari akar repo, periksa snapshot lalu impor ke database Laravel tujuan.
+
+```sh
+php artisan studio:import /path/ke/snapshot/data EMAIL_ADMIN --dry-run
+php artisan studio:import /path/ke/snapshot/data EMAIL_ADMIN
 ```
 
-**Upgrade Remotion**
-
-```console
-npx remotion upgrade
-```
-
-## Docs
-
-Get started with Remotion by reading the [fundamentals page](https://www.remotion.dev/docs/the-fundamentals).
-
-## Help
-
-We provide help on our [Discord server](https://discord.gg/6VzzNDwUwV).
-
-## Issues
-
-Found an issue with Remotion? [File an issue here](https://github.com/remotion-dev/remotion/issues/new).
-
-## License
-
-Note that for some entities a company license is needed. [Read the terms here](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md).
+Di VPS, arahkan document root ke `laravel/public`. Worker memerlukan FFmpeg, browser Remotion, dan profil isolasi render pada host. Panduan operasi mencakup pemindahan media, pemasangan riwayat ke akun member, pengujian, dan pengalihan domain. [Panduan Laravel](laravel/README.md) · [Mesin render otomatis](laravel/AUTO-TEMPLATE.md)

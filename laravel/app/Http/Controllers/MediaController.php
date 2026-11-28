@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\Video;
 use App\Services\Engine;
+use App\Services\StudioAudio;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +30,9 @@ class MediaController
             Video::visible($request->user())->findOrFail($match[1]);
         } elseif (preg_match('~^(uploads/(u/)?[\w-]+\.(png|jpg|jpeg|gif|webp)|tts/[\w-]+\.mp3)$~iD', $path)) {
             abort_unless(self::accessible($request->user(), '/media/'.$path), 404);
-        } elseif (!preg_match('~^sfx/[\w-]+\.wav$~D', $path)) {
+        } elseif (preg_match('~^sfx/([\w-]+\.wav)$~D', $path, $match)) {
+            return $this->privateFile(StudioAudio::path($match[1]));
+        } else {
             abort(404);
         }
         return $this->privateFile(config('studio.data').'/'.$path);

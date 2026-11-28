@@ -21,6 +21,7 @@ final class IsolatedRender
         if (!preg_match('/^[a-z0-9-]{1,64}$/iD',$id) || !in_array($kind,['manual','avatar','auto'],true) || !$video->user_id) throw new RuntimeException('Pipeline not enabled');
         $data = config('studio.data');
         $root = config('studio.root');
+        File::ensureDirectoryExists($data, 0700);
         $work = $data.'/.render-'.bin2hex(random_bytes(16));
         if (!mkdir($work,0700)) throw new RuntimeException('No private scratch');
         try {
@@ -52,7 +53,8 @@ final class IsolatedRender
                 foreach (array_unique($urls) as $url) {
                     $rel = substr($url,7);
                     File::ensureDirectoryExists(dirname($work.'/'.$rel),0700);
-                    if (!copy(self::regular($data.'/'.$rel),$work.'/'.$rel)) throw new RuntimeException('Input staging failed');
+                    $source = str_starts_with($rel, 'sfx/') ? StudioAudio::path(substr($rel, 4)) : $data.'/'.$rel;
+                    if (!copy(self::regular($source),$work.'/'.$rel)) throw new RuntimeException('Input staging failed');
                 }
                 foreach (['server','src','package.json','tsconfig.json','node_modules'] as $item) $mounts[] = ['--ro-bind',$root.'/'.$item,'/app/'.$item];
                 // Chrome resolves its resource directory through /proc/self/exe.

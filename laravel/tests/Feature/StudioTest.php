@@ -21,6 +21,27 @@ class StudioTest extends TestCase
         return User::create(['email' => $email, 'name' => 'Studio', 'password' => 'password-test-123', 'is_admin' => $admin]);
     }
 
+    public function test_studio_uses_bundled_audio_on_first_run_and_prefers_imported_audio(): void
+    {
+        $dir = sys_get_temp_dir().'/studio-sound-'.Str::uuid();
+        config(['studio.data' => $dir]);
+        $url = '/media/sfx/sfx-pop.wav';
+        $this->get($url)->assertRedirect('/login');
+        $this->actingAs($this->account('audio@example.test'));
+        $this->assertSame(config('studio.root').'/data/sfx/sfx-pop.wav',
+            $this->get($url)->assertOk()->baseResponse->getFile()->getPathname());
+
+        try {
+            File::ensureDirectoryExists($dir.'/sfx', 0700);
+            File::put($dir.'/sfx/sfx-pop.wav', 'audio yang diimpor');
+            $this->assertSame($dir.'/sfx/sfx-pop.wav',
+                $this->get($url)->assertOk()->baseResponse->getFile()->getPathname());
+            $this->get('/media/sfx/tidak-tersedia.wav')->assertNotFound();
+        } finally {
+            File::deleteDirectory($dir);
+        }
+    }
+
     public function test_registration_and_separate_dashboards(): void
     {
         $this->get('/studio')->assertRedirect('/login');
