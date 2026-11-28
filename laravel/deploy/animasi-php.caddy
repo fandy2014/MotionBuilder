@@ -1,0 +1,5 @@
+root * /srv/animasi/laravel/public
+php_fastcgi unix//run/php/php8.5-fpm.sock {
+    env REMOTE_ADDR {client_ip}
+}
+file_server

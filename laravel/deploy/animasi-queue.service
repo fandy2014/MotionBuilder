@@ -1,0 +1,20 @@
+[Unit]
+Description=Antrean render Studio Animasi
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=animasi
+Group=animasi
+WorkingDirectory=/srv/animasi/laravel
+ExecStart=/usr/bin/php artisan queue:work database --queue=default --tries=1 --timeout=14400 --sleep=2
+Restart=always
+RestartSec=5
+TimeoutStopSec=14520
+KillMode=mixed
+UMask=0007
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

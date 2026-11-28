@@ -1,0 +1,13 @@
+[Unit]
+Description=Private socket for the Animasi avatar metadata probe
+
+[Socket]
+ListenStream=/run/animasi-avatar-probe.sock
+SocketUser=animasi
+SocketMode=0600
+Accept=yes
+MaxConnections=4
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

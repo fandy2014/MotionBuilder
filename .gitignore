@@ -1,0 +1,12 @@
+node_modules
+__pycache__/
+dist
+.DS_Store
+.env
+
+# Ignore the output video from Git but not videos you import into src/.
+out
+
+# Akun, konfigurasi, unggahan, dan hasil render berada di penyimpanan privat.
+/data/*
+!/data/sfx/

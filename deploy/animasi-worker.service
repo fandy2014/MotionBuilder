@@ -1,0 +1,37 @@
+[Unit]
+Description=Animasi Laravel database render worker
+After=local-fs.target
+
+[Service]
+Type=exec
+User=animasi
+Group=animasi
+UMask=0077
+WorkingDirectory=/srv/animasi/laravel
+Environment=HOME=/nonexistent
+Environment=DB_QUEUE_RETRY_AFTER=14520
+ExecStart=/usr/bin/php artisan queue:work database --queue=default --sleep=3 --tries=1 --timeout=14400 --memory=384
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=14500
+KillMode=mixed
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/animasi/state/database /srv/animasi/laravel/storage/app/private/studio /srv/animasi/laravel/storage/logs /srv/animasi/laravel/storage/framework/cache
+PrivateDevices=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+LockPersonality=yes
+TasksMax=256
+MemoryMax=3G
+CPUQuota=200%
+LimitFSIZE=1073741824
+
+[Install]
+WantedBy=multi-user.target

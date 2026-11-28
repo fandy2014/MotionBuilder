@@ -1,0 +1,28 @@
+[Unit]
+Description=Sandboxed Animasi metadata probe
+
+[Service]
+User=animasi-probe
+Group=animasi-probe
+LoadCredential=avatar-probe.py:/srv/animasi/scripts/avatar-probe.py
+LoadCredential=render-guard.py:/srv/animasi/scripts/render-guard.py
+ExecStart=/usr/bin/python3 -I %d/avatar-probe.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectHome=yes
+ProtectSystem=strict
+InaccessiblePaths=/srv/animasi
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+UMask=0077
+RuntimeMaxSec=20
+TasksMax=32
+MemoryMax=256M
+LimitFSIZE=26214400
