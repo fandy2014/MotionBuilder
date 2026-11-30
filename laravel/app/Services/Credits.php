@@ -17,22 +17,24 @@ class Credits
     {
         $settings = DB::table('studio_settings')->find(1);
         $subscribed = $user->monthly_limit > 0 && $user->sub_until?->toDateString() >= now('Asia/Jakarta')->toDateString();
+        $unlimited = $user->is_admin || !$settings->video_quota_enabled;
         $base = $subscribed ? $user->monthly_limit : $settings->free_limit;
         $baseUsed = $subscribed ? ($user->period_key === self::period() ? $user->period_used : 0) : $user->free_used;
         $bonus = $user->bonus;
         $remaining = max(0, $base - $baseUsed) + max(0, $bonus - $user->bonus_used);
         return ['admin' => $user->is_admin, 'used' => min($base, $baseUsed) + $user->bonus_used,
-            'limit' => $base + $bonus, 'free' => $base, 'bonus' => $bonus, 'remaining' => $user->is_admin ? null : $remaining,
+            'limit' => $unlimited ? null : $base + $bonus, 'free' => $unlimited ? null : $base,
+            'bonus' => $bonus, 'remaining' => $unlimited ? null : $remaining,
             'subscribed' => $subscribed, 'buyText' => $settings->buy_text];
     }
 
     // Pemanggil mengunci baris akun di dalam transaksi yang juga membuat video.
     public static function reserve(User $user): ?string
     {
-        if ($user->is_admin) {
+        $q = self::quota($user);
+        if ($q['remaining'] === null) {
             return null;
         }
-        $q = self::quota($user);
         abort_if($q['remaining'] <= 0, 402, 'Kuota akun habis. Tukarkan voucher untuk menambah kuota.');
         if ($q['subscribed']) {
             $month = self::period();

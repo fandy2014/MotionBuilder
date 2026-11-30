@@ -100,13 +100,17 @@
       <div class="tbl"><table id="fails"></table></div>
     </div>
 
-    <div class="card c4">
+    <div class="card c4" id="quotaSettings">
       <h2>Pengaturan</h2>
-      <label class="f">Kuota gratis per perangkat</label>
-      <input type="number" id="freeLimit" min="0" max="1000" />
-      <label class="f">Cara membeli voucher (tampil di popup kuota habis)</label>
-      <textarea id="buyText" rows="4" maxlength="300" placeholder="Contoh: Beli voucher lewat WhatsApp https://wa.me/62xxx — 10 video Rp25.000"></textarea>
-      <button class="p" id="saveCfg" style="margin-top:10px">Simpan</button>
+      <label class="f" for="quotaMode">Pembuatan video</label>
+      <select id="quotaMode" disabled><option value="unlimited">Tanpa batas</option><option value="metered">Gunakan kuota perangkat</option></select>
+      <div id="quotaFields" hidden>
+        <label class="f" for="freeLimit">Kuota gratis per perangkat</label>
+        <input type="number" id="freeLimit" min="0" max="1000" />
+        <label class="f" for="buyText">Petunjuk pembelian saat kuota habis</label>
+        <textarea id="buyText" rows="4" maxlength="300" placeholder="Contoh: Beli voucher lewat WhatsApp https://wa.me/62xxx — 10 video Rp25.000"></textarea>
+      </div>
+      <button class="p" id="saveCfg" style="margin-top:10px" disabled>Simpan</button>
     </div>
     <div class="card c8">
       <h2>Voucher</h2>
@@ -197,8 +201,13 @@ async function load() {
     hbars("#byStyle", s.byStyle, { auto: "Otomatis", tech: "Teknologi", edukasi: "Edukasi", minimalis: "Minimalis", koran: "Koran", "-": "(lama)" });
     $("#users").innerHTML = s.top.length ? `<tr><th>Perangkat</th><th>IP</th><th class="n">Berhasil</th><th class="n">Gagal</th><th class="n">Bonus</th><th>Terakhir</th></tr>` + s.top.map((u) => `<tr><td class="code">${esc(u.device || "–")}</td><td class="muted">${esc(u.ip)}</td><td class="n">${u.videos}</td><td class="n">${u.failed}</td><td class="n">${u.bonus || "–"}</td><td class="muted">${ago(u.last)}</td></tr>`).join("") : `<tr><td class="dim">Belum ada pengguna</td></tr>`;
     $("#fails").innerHTML = s.failures.length ? `<tr><th>Video</th><th>Kesalahan</th><th>Waktu</th></tr>` + s.failures.map((f) => `<tr><td>${esc(f.title || f.id)}<div class="dim" style="font-size:11px">${esc(f.engine)} · ${esc(f.provider)}</div></td><td class="err">${esc(f.error || "–")}</td><td class="muted" style="white-space:nowrap">${ago(f.finished)}</td></tr>`).join("") : `<tr><td class="dim">Tidak ada kegagalan 🎉</td></tr>`;
-    if (document.activeElement !== $("#freeLimit")) $("#freeLimit").value = s.config.freeLimit;
-    if (document.activeElement !== $("#buyText") && !$("#buyText").dataset.dirty) $("#buyText").value = s.config.buyText;
+    if (!$("#quotaSettings").dataset.dirty) {
+      $("#quotaMode").value = s.config.videoQuotaEnabled ? "metered" : "unlimited";
+      $("#quotaFields").hidden = !s.config.videoQuotaEnabled;
+      $("#freeLimit").value = s.config.freeLimit;
+      $("#buyText").value = s.config.buyText;
+      $("#quotaMode").disabled = $("#saveCfg").disabled = false;
+    }
     $("#live").textContent = `Diperbarui ${new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}`;
   } catch (e) { toast("Gagal memuat: " + e.message); }
 }
@@ -206,9 +215,12 @@ async function loadVouchers() {
   const list = await api("/api/admin/vouchers");
   $("#vouchers").innerHTML = list.length ? `<tr><th>Kode</th><th class="n">Video</th><th class="n">Dipakai</th><th>Catatan</th><th></th></tr>` + list.map((v) => `<tr><td class="code">${esc(v.code)} ${v.disabled ? '<span class="badge off">nonaktif</span>' : v.used >= v.maxUses ? '<span class="badge">habis</span>' : ""}</td><td class="n">${v.videos}</td><td class="n">${v.used}/${v.maxUses}</td><td class="muted">${esc(v.note)}</td><td style="white-space:nowrap;text-align:right"><button class="sm" data-copy="${esc(v.code)}">Salin</button> <button class="sm" data-toggle="${esc(v.code)}">${v.disabled ? "Aktifkan" : "Nonaktifkan"}</button> <button class="sm" data-del="${esc(v.code)}">Hapus</button></td></tr>`).join("") : `<tr><td class="dim">Belum ada voucher</td></tr>`;
 }
-$("#buyText").oninput = () => ($("#buyText").dataset.dirty = 1);
+$("#quotaSettings").oninput = () => { $("#quotaSettings").dataset.dirty = 1; };
+$("#quotaMode").onchange = () => { $("#quotaFields").hidden = $("#quotaMode").value !== "metered"; };
 $("#saveCfg").onclick = async () => {
-  try { await api("/api/admin/config", { method: "POST", body: JSON.stringify({ freeLimit: $("#freeLimit").value, buyText: $("#buyText").value }) }); delete $("#buyText").dataset.dirty; toast("✓ Pengaturan disimpan"); load(); }
+  const videoQuotaEnabled = $("#quotaMode").value === "metered";
+  const settings = videoQuotaEnabled ? { videoQuotaEnabled, freeLimit: $("#freeLimit").value, buyText: $("#buyText").value } : { videoQuotaEnabled };
+  try { await api("/api/admin/config", { method: "POST", body: JSON.stringify(settings) }); delete $("#quotaSettings").dataset.dirty; toast("✓ Pengaturan disimpan"); load(); }
   catch (e) { toast(e.message); }
 };
 $("#vMake").onclick = async () => {

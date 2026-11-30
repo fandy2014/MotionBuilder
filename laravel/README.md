@@ -2,7 +2,7 @@
 
 Aplikasi web untuk animasi.srt.si menggunakan Laravel 13, Blade, autentikasi sesi, dan antrean database. Member membuat video di studio, memeriksa naskah, melakukan hingga tiga revisi per video, menukar voucher, dan mengunduh hasilnya. Admin mengelola member, masa aktif langganan, kuota, voucher, statistik, dan editor manual. Dashboard masuk melalui `/dashboard`, studio melalui `/studio`, dan dashboard admin melalui `/admin`.
 
-Setiap akun memperoleh kuota gratis sekali. Admin dapat menetapkan kuota langganan bulanan dan tanggal akhir per member. Periode kuota berganti pada awal bulan kalender WIB. Kredit voucher dapat dipakai setelah kuota dasar habis. Kegagalan render mengembalikan kredit ke sumber asalnya. Pembayaran dan aktivasi langganan dilakukan melalui admin sesuai alur penjualan voucher.
+Pembuatan video secara bawaan tanpa batas untuk semua akun, termasuk akun yang sudah memakai kuotanya. Video baru tidak mengurangi saldo voucher. Admin dapat mengaktifkan kembali kuota melalui **Pengaturan → Pembuatan video → Gunakan kuota akun**. Dalam mode itu, akun gratis memperoleh jatah sekali, langganan memakai jatah bulanan yang berganti pada awal bulan WIB, dan voucher menambah kredit setelah jatah dasar habis. Kegagalan render mengembalikan kredit yang terpakai ke sumber asalnya.
 
 ## Instalasi di staging
 

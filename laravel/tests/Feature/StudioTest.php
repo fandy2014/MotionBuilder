@@ -57,7 +57,32 @@ class StudioTest extends TestCase
         $this->get('/admin/members')->assertSee('rani@example.test');
     }
 
-    public function test_episodes_inherit_settings_and_use_one_credit_per_new_episode(): void
+    public function test_members_can_queue_more_than_three_videos_with_an_exhausted_account(): void
+    {
+        $member = $this->account('unlimited@example.test');
+        $member->update(['free_used' => 3]);
+        $this->actingAs($member)->get('/dashboard')->assertOk()->assertSeeText('Tanpa batas');
+        $this->getJson('/api/quota')->assertJsonPath('admin', false)->assertJsonPath('limit', null)
+            ->assertJsonPath('remaining', null);
+        for ($i = 1; $i <= 4; $i++) {
+            $this->postJson('/api/auto', ['prompt' => "Naskah video ke-$i"])->assertOk();
+        }
+        $this->assertDatabaseCount('jobs', 4);
+        $this->assertDatabaseCount('videos', 4);
+        $this->assertSame(0, Video::whereNotNull('charge')->count());
+        $this->assertSame(3, $member->fresh()->free_used);
+        $this->assertSame(0, $member->fresh()->bonus_used);
+        $this->get('/admin')->assertForbidden();
+
+        $member->update(['bonus' => 2, 'monthly_limit' => 1, 'period_used' => 1, 'period_key' => now('Asia/Jakarta')->format('Y-m'),
+            'sub_until' => now()->addMonth()]);
+        $this->postJson('/api/auto', ['prompt' => 'Naskah berikutnya'])->assertOk();
+        $this->getJson('/api/quota')->assertJsonPath('subscribed', true)->assertJsonPath('remaining', null);
+        $this->assertSame(1, $member->fresh()->period_used);
+        $this->assertSame(0, $member->fresh()->bonus_used);
+    }
+
+    public function test_episodes_inherit_settings_and_continue_without_a_video_limit(): void
     {
         $owner = $this->account('series@example.test');
         $other = $this->account('other-series@example.test');
@@ -75,7 +100,7 @@ class StudioTest extends TestCase
         $response = $this->postJson($url, $input)->assertOk()->assertJsonPath('number', 2)->json();
         $this->postJson($url, $input)->assertExactJson($response);
         $this->assertDatabaseCount('jobs', 1);
-        $this->assertSame(1, $owner->fresh()->free_used);
+        $this->assertSame(0, $owner->fresh()->free_used);
         $video = Video::findOrFail($response['id']);
         $this->assertSame($video->id, $video->root_id);
         $this->assertSame($source->id, $video->payload['series']['from']);
@@ -94,9 +119,9 @@ class StudioTest extends TestCase
         $revised->update(['status' => 'selesai']);
         $next = $this->postJson("/api/jobs/$revision/episodes", $input)->assertOk()->assertJsonPath('number', 3)->json('id');
         $this->assertSame($source->id, Video::findOrFail($next)->payload['series']['id']);
-        $this->assertSame(2, $owner->fresh()->free_used);
+        $this->assertSame(0, $owner->fresh()->free_used);
         $this->postJson($url, array_merge($input, ['requestKey' => str_repeat('b', 32)]))->assertOk()->assertJsonPath('number', 4);
-        $this->postJson($url, array_merge($input, ['requestKey' => str_repeat('c', 32)]))->assertStatus(402);
+        $this->postJson($url, array_merge($input, ['requestKey' => str_repeat('c', 32)]))->assertOk()->assertJsonPath('number', 5);
         $this->postJson($url, $input)->assertExactJson($response);
     }
 
@@ -110,7 +135,7 @@ class StudioTest extends TestCase
                 ['title' => 'Mata bor', 'prompt' => 'Mata bor mulai berputar. Tanah terlepas.'],
                 ['title' => 'Jalur tanah', 'prompt' => 'Material bergerak ke belakang lewat konveyor.'],
             ]];
-        DB::table('studio_settings')->where('id', 1)->update(['free_limit' => 1]);
+        DB::table('studio_settings')->where('id', 1)->update(['video_quota_enabled' => true, 'free_limit' => 1]);
         $this->postJson('/api/series', $batch)->assertStatus(402);
         $this->assertSame(0, $owner->fresh()->free_used);
         $this->assertDatabaseCount('videos', 0);
@@ -155,7 +180,7 @@ class StudioTest extends TestCase
     {
         $member = $this->account('member@example.test');
         $admin = $this->account('admin@example.test', true);
-        $this->actingAs($admin)->postJson('/api/admin/config', ['freeLimit' => 1])->assertOk();
+        $this->actingAs($admin)->postJson('/api/admin/config', ['videoQuotaEnabled' => true, 'freeLimit' => 1])->assertOk();
         $code = $this->postJson('/api/admin/vouchers', ['videos' => 2, 'maxUses' => 1])->assertOk()->json('codes.0');
         $this->actingAs($member)->postJson('/api/auto', ['prompt' => 'Siklus air'])->assertOk();
         $this->postJson('/api/auto', ['prompt' => 'Siklus air'])->assertStatus(402);
@@ -168,11 +193,14 @@ class StudioTest extends TestCase
         $this->postJson('/api/redeem', ['code' => $code])->assertConflict();
         $this->actingAs($this->account('other@example.test'))->postJson('/api/redeem', ['code' => $code])->assertConflict();
         $this->assertSame(3, Credits::quota($member->fresh())['remaining']);
+        $this->actingAs($admin)->postJson('/api/admin/config', ['videoQuotaEnabled' => false])->assertOk();
+        $this->actingAs($member)->getJson('/api/quota')->assertJsonPath('remaining', null);
     }
 
     public function test_monthly_plan_changes_and_refunds_across_month_boundary(): void
     {
         $this->travelTo(now()->setDate(2026, 10, 20));
+        DB::table('studio_settings')->where('id', 1)->update(['video_quota_enabled' => true]);
         $user = $this->account('member@example.test');
         $this->actingAs($this->account('admin@example.test', true))->post('/admin/members/'.$user->id.'/subscription',
             ['monthly_limit' => 1, 'sub_until' => '2026-11-30'])->assertRedirect();
@@ -219,7 +247,8 @@ class StudioTest extends TestCase
                 ->assertStatus(206)->assertHeader('Content-Range', 'bytes 0-3/11');
             $this->actingAs($this->account('different@example.test'))->get('/media/out/older.mp4')->assertNotFound();
             $this->actingAs($member);
-            $this->assertSame(2, Credits::quota($member->fresh())['remaining']);
+            $this->assertNull(Credits::quota($member->fresh())['remaining']);
+            $this->assertSame(2, $member->fresh()->free_used);
             $this->postJson('/api/redeem', ['code'=>'V-LAMA'])->assertConflict();
         } finally {
             File::deleteDirectory($temp);

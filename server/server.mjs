@@ -63,19 +63,23 @@ const clientIp = (req) =>
   viaProxy(req) ? String(req.headers["x-real-ip"] || "").trim() || "proxy" : String(req.socket.remoteAddress || "").replace(/^::ffff:/, "");
 const isAdmin = (req) => cookies(req).vg_admin === config.adminToken;
 const usedBy = (req) => Math.max(usage.devices[req.deviceId] || 0, usage.ips[clientIp(req)] || 0);
-const limitFor = (req) => freeLimit() + (usage.bonus[req.deviceId] || 0);
+const limitFor = (req) => config.videoQuotaEnabled === true && !isAdmin(req)
+  ? freeLimit() + (usage.bonus[req.deviceId] || 0)
+  : null;
 const addUsage = (job, n) => {
   if (job.root) {
     // revisi: tidak memakai kuota video, hanya jatah revisi
     usage.revs[job.root] = Math.max(0, (usage.revs[job.root] || 0) + n);
     return saveUsage();
   }
+  // Pekerjaan lama tanpa penanda sudah memakai kuota, kecuali milik admin.
+  const charged = !job.admin && job.quotaCharged !== false;
   if (job.series?.from && n > 0) {
     usage.seriesNumbers ||= {};
     usage.seriesNumbers[job.series.id] = job.series.number;
-    if (job.admin) return saveUsage();
+    if (!charged) return saveUsage();
   }
-  if (job.admin) return;
+  if (!charged) return;
   usage.devices[job.device] = Math.max(0, (usage.devices[job.device] || 0) + n);
   usage.ips[job.ip] = Math.max(0, (usage.ips[job.ip] || 0) + n);
   saveUsage();
@@ -442,7 +446,8 @@ app.get("/api/quota", (req, res) => {
   const admin = isAdmin(req);
   const used = usedBy(req);
   const limit = limitFor(req);
-  res.json({ admin, used, limit, free: freeLimit(), bonus: usage.bonus[req.deviceId] || 0, remaining: admin ? null : Math.max(0, limit - used), buyText: String(config.buyText || "") });
+  res.set("Cache-Control", "private, no-store").json({ admin, used, limit, free: limit === null ? null : freeLimit(),
+    bonus: usage.bonus[req.deviceId] || 0, remaining: limit === null ? null : Math.max(0, limit - used), buyText: String(config.buyText || "") });
 });
 
 // ---------- Revisi (gratis, maks. 3x per video) ----------
@@ -543,6 +548,7 @@ function makeAutoJob(req, prompt, o, metadata, mix = {}) {
     device: req.deviceId,
     ip: clientIp(req),
     admin: isAdmin(req),
+    quotaCharged: limitFor(req) !== null,
     name: String(prompt).trim().slice(0, 60),
     ...metadata,
     prompt: String(prompt).slice(0, 4000),
@@ -591,8 +597,8 @@ app.post("/api/series", (req, res) => {
   const key = req.deviceId + ":" + requestKey;
   const receipt = usage.seriesBatches?.[key];
   if (receipt) { pump(); return res.json({ ids: receipt }); }
-  const admin = isAdmin(req);
-  if (!admin && limitFor(req) - usedBy(req) < episodes.length)
+  const limit = limitFor(req);
+  if (limit !== null && limit - usedBy(req) < episodes.length)
     return res.status(402).json({ error: "Kuota tidak cukup untuk membuat semua episode." });
   const seriesId = crypto.randomUUID();
   const batch = episodes.map((episode, index) => makeAutoJob(req, episode.prompt.trim(), options || {}, {
@@ -601,7 +607,7 @@ app.post("/api/series", (req, res) => {
   const ids = batch.map(job => job.id);
   const next = { ...usage, pendingSeries: batch, seriesBatches: { ...usage.seriesBatches, [key]: ids },
     seriesNumbers: { ...usage.seriesNumbers, [seriesId]: batch.length } };
-  if (!admin) {
+  if (limit !== null) {
     next.devices = { ...usage.devices, [req.deviceId]: (usage.devices[req.deviceId] || 0) + batch.length };
     const ip = clientIp(req);
     next.ips = { ...usage.ips, [ip]: (usage.ips[ip] || 0) + batch.length };
@@ -615,7 +621,6 @@ app.post("/api/series", (req, res) => {
 
 app.post(["/api/auto", "/api/jobs/:id/episodes"], (req, res) => {
   const { prompt, options } = req.body || {};
-  const admin = isAdmin(req);
   let source, series, title;
   if (req.params.id) {
     source = jobs.find(j => j.id === req.params.id && j.kind === "auto" && j.device === req.deviceId);
@@ -635,8 +640,9 @@ app.post(["/api/auto", "/api/jobs/:id/episodes"], (req, res) => {
     const recap = scenes.map(scene => scene?.caption_title || scene?.narration || "").join(" · ").slice(0, 450);
     series = { id, name, number: last + 1, from: source.id, previousTitle: source.title || source.name, recap };
   }
-  if (!admin && usedBy(req) >= limitFor(req))
-    return res.status(402).json({ error: `Kuota habis (${limitFor(req)} video untuk perangkat ini)`, code: "limit" });
+  const limit = limitFor(req);
+  if (limit !== null && usedBy(req) >= limit)
+    return res.status(402).json({ error: `Kuota habis (${limit} video untuk perangkat ini)`, code: "limit" });
   if (!prompt || String(prompt).trim().length < 5) return res.status(400).json({ error: "Tulis prompt dulu (minimal beberapa kata)" });
   const metadata = source ? { name: title, series, episodeRequest: req.body.requestKey } : {};
   const job = makeAutoJob(req, prompt, (source ? source.options : options) || {}, metadata, source?.options);
@@ -763,17 +769,20 @@ app.get("/api/admin/stats", (req, res) => {
     failures: rows.filter((r) => r.status !== "selesai").slice(-12).reverse(),
     top,
     queue: { running: current ? { id: current.id, title: current.title || current.name, stage: current.stage } : null, waiting: queue.length, review: jobs.filter((j) => j.status === "review").length },
-    config: { freeLimit: freeLimit(), buyText: String(config.buyText || "") },
+    config: { videoQuotaEnabled: config.videoQuotaEnabled === true, freeLimit: freeLimit(), buyText: String(config.buyText || "") },
   });
 });
 app.post("/api/admin/config", (req, res) => {
   const b = req.body || {};
+  if (b.videoQuotaEnabled !== undefined && typeof b.videoQuotaEnabled !== "boolean")
+    return res.status(400).json({ error: "Mode kuota video tidak valid" });
   if (b.freeLimit !== undefined) {
     const n = Math.round(Number(b.freeLimit));
     if (!Number.isFinite(n) || n < 0 || n > 1000) return res.status(400).json({ error: "Kuota gratis harus 0-1000" });
     config.freeLimit = n;
   }
   if (b.buyText !== undefined) config.buyText = String(b.buyText).slice(0, 300);
+  if (b.videoQuotaEnabled !== undefined) config.videoQuotaEnabled = b.videoQuotaEnabled;
   saveConfig();
   res.json({ ok: true });
 });

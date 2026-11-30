@@ -1,6 +1,6 @@
 import { episodeIdeas } from "./ideas.js";
 
-export function showEpisode(job, { fetcher, localScript, admin, onCreated }) {
+export function showEpisode(job, { fetcher, localScript, metered, onCreated }) {
   if (document.querySelector("dialog[open]")) return;
   const ideas = episodeIdeas(job);
   const dialog = document.createElement("dialog");
@@ -23,7 +23,7 @@ export function showEpisode(job, { fetcher, localScript, admin, onCreated }) {
   const error = form.querySelector("[role=alert]");
   dialog.querySelector("[data-source]").textContent = "Lanjutan dari “" + (job.title || job.name || "Video") + "”";
   dialog.querySelector("[data-prompt-label]").textContent = localScript ? "Naskah yang akan dibacakan" : "Ide atau naskah episode";
-  dialog.querySelector("[data-quota]").textContent = "Pengaturan mengikuti video asal." + (admin ? "" : " Membuat episode memakai 1 kuota video.");
+  dialog.querySelector("[data-quota]").textContent = "Pengaturan mengikuti video asal." + (metered ? " Membuat episode memakai 1 kuota video." : "");
   const drafts = ideas.map(idea => ({ ...idea }));
   let selected = 0;
   title.value = ideas[0].title;

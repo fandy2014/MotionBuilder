@@ -69,18 +69,20 @@ class AvatarTest extends TestCase
 
     public function test_worker_publishes_only_for_owner_and_only_after_completion(): void
     {
+        $this->owner->update(['free_used' => 3]);
         $v = $this->submit();
         $status = route('avatar.show', $v->id);
         $download = route('avatar.download', $v->id);
         $this->assertDatabaseCount('jobs', 1);
-        $this->assertEquals(1, $this->owner->fresh()->free_used);
+        $this->assertNull($v->charge);
+        $this->assertEquals(3, $this->owner->fresh()->free_used);
         $this->get($download)->assertNotFound();
         $this->get($status)->assertOk()->assertSee('antri');
         config(['studio.root' => dirname(base_path())]);
         $worker = new RenderVideo($v->id, $v->payload['generation']);
         $worker->handle(app(Engine::class));
         $worker->failed(null);
-        $this->assertEquals(1, $this->owner->fresh()->free_used);
+        $this->assertEquals(3, $this->owner->fresh()->free_used);
         $this->get($download)->assertDownload();
         $this->actingAs($this->account())->get($status)->assertNotFound();
         $this->get($download)->assertNotFound();
@@ -94,7 +96,7 @@ class AvatarTest extends TestCase
 
     public function test_quota_exhaustion_and_failed_job_cleanup_and_single_refund(): void
     {
-        DB::table('studio_settings')->update(['free_limit'=>1]);
+        DB::table('studio_settings')->update(['video_quota_enabled'=>true, 'free_limit'=>1]);
         $v = $this->submit();
         $this->post('/studio/avatar', ['video'=>$this->clip(), 'animal'=>'cat','consent'=>1])->assertStatus(402);
         $this->assertDatabaseCount('jobs', 1);

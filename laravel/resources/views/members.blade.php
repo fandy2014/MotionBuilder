@@ -3,7 +3,7 @@
 @section('content')
 <div class="heading"><div><a href="/admin">← Dashboard admin</a><h1>Kelola member</h1></div></div>
 <form class="search" method="get"><label>Cari nama atau email<input name="q" value="{{ $search }}" type="search"></label><button>Cari</button></form>
-<section class="panel"><h2>Langganan member</h2><p>Kuota langganan diperbarui setiap awal bulan WIB. Isi 0 untuk menggunakan paket gratis.</p>
+<section class="panel"><h2>Langganan member</h2><p>{{ $quotaEnabled ? 'Kuota langganan diperbarui setiap awal bulan WIB.' : 'Pembuatan video saat ini tanpa batas untuk semua member. Batas bulanan berlaku saat admin mengaktifkan kuota.' }} Isi 0 untuk menggunakan paket gratis.</p>
 @forelse($members as $member)
 <article class="member"><div><b>{{ $member->name }}</b><small>{{ $member->email }}</small></div>
 <form method="post" action="/admin/members/{{ $member->id }}/subscription">@csrf

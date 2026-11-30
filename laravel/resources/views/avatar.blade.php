@@ -8,13 +8,13 @@
     @if($video->status === 'selesai')
         <a href="{{ route('avatar.download', $video->id) }}">Unduh MP4</a>
     @elseif($video->status === 'gagal')
-        <p>Video gagal diproses. Kuota yang terpakai telah dikembalikan.</p>
+        <p>Video gagal diproses.</p>
     @else
         <a href="{{ route('avatar.show', $video->id) }}">Perbarui status</a>
     @endif
     <p><a href="{{ route('avatar.create') }}">Kembali ke avatar saya</a></p>
 @else
-    <p>Unggah video untuk membuat avatar kucing atau anjing. Setiap render memakai satu kuota. Video sumber dihapus setelah pemrosesan.</p>
+    <p>Unggah video untuk membuat avatar kucing atau anjing. @if($metered)Setiap render memakai satu kuota. @endif Video sumber dihapus setelah pemrosesan.</p>
     <form method="post" action="{{ route('avatar.store') }}" enctype="multipart/form-data">
         @csrf
         <label>Video (MP4, MOV; maks. {{ \App\Services\AnimalAvatar::MAX_SECONDS }} detik, {{ \App\Services\AnimalAvatar::MAX_KIB / 1024 }} MiB)

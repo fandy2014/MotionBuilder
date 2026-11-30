@@ -14,7 +14,8 @@ class AvatarController
 {
     public function create(Request $request)
     {
-        return view('avatar', ['video' => null, 'recent' => $this->owned($request)->latest()->limit(20)->get()]);
+        return view('avatar', ['video' => null, 'recent' => $this->owned($request)->latest()->limit(20)->get(),
+            'metered' => Credits::quota($request->user())['remaining'] !== null]);
     }
 
     public function store(Request $request)

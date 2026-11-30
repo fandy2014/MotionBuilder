@@ -28,7 +28,7 @@ class DashboardController
         $members = User::where('is_admin', false)->when($search !== '', fn ($q) => $q->where(function ($sub) use ($search) {
             $sub->where('email', 'like', '%'.$search.'%')->orWhere('name', 'like', '%'.$search.'%');
         }))->orderBy('email')->paginate(25)->withQueryString();
-        return view('members', compact('members', 'search'));
+        return view('members', compact('members', 'search') + ['quotaEnabled' => DB::table('studio_settings')->value('video_quota_enabled')]);
     }
 
     public function subscribe(Request $r, User $member)
@@ -42,8 +42,12 @@ class DashboardController
 
     public function config(Request $r)
     {
-        $data = $r->validate(['freeLimit' => 'sometimes|required|integer|min:0|max:1000', 'buyText' => 'nullable|string|max:300']);
+        $data = $r->validate(['videoQuotaEnabled' => 'sometimes|required|boolean',
+            'freeLimit' => 'sometimes|required|integer|min:0|max:1000', 'buyText' => 'nullable|string|max:300']);
         $fields = [];
+        if (isset($data['videoQuotaEnabled'])) {
+            $fields['video_quota_enabled'] = $data['videoQuotaEnabled'];
+        }
         if (isset($data['freeLimit'])) {
             $fields['free_limit'] = $data['freeLimit'];
         }
@@ -116,6 +120,7 @@ class DashboardController
             'byEngine' => $breakdown($groups['engine']), 'byProvider' => $breakdown($groups['provider']), 'byStyle' => $breakdown($groups['style']),
             'queue' => ['running' => $running ? ['id' => $running->id, 'title' => $running->payload['title'] ?? $running->payload['name'], 'stage' => $running->payload['stage']] : null,
                 'waiting' => Video::where('status','antri')->count(), 'review' => Video::where('status','review')->count()],
-            'config' => ['freeLimit' => $settings->free_limit, 'buyText' => $settings->buy_text]];
+            'config' => ['videoQuotaEnabled' => (bool) $settings->video_quota_enabled,
+                'freeLimit' => $settings->free_limit, 'buyText' => $settings->buy_text]];
     }
 }

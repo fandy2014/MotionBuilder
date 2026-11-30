@@ -14,7 +14,7 @@ function shiftBoundary(left, right, forward) {
   right.value = forward ? joined : rest;
 }
 
-export function showSplitSeries({ script, options, fetcher, admin, onCreated }) {
+export function showSplitSeries({ script, options, fetcher, metered, onCreated }) {
   if (document.querySelector("dialog[open]")) return;
   const dialog = document.createElement("dialog");
   dialog.className = "publication series-dialog split-dialog";
@@ -76,7 +76,7 @@ export function showSplitSeries({ script, options, fetcher, admin, onCreated }) 
       });
       lastSource = source.value; lastCount = n;
     }
-    find("[data-cost]").textContent = admin ? "Semua episode memakai pengaturan Studio saat ini." :
+    find("[data-cost]").textContent = !metered ? "Semua episode memakai pengaturan Studio saat ini." :
       `Semua episode memakai pengaturan Studio saat ini. Membuat ${n} episode menggunakan ${n} kuota video.`;
     submit.textContent = `Buat ${n} episode`;
     input.hidden = true; review.hidden = false;

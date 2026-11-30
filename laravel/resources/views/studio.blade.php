@@ -287,7 +287,7 @@ nav, .nav-r { flex-wrap: wrap; }
       <a class="account-nav" href="/studio/avatar">Studio avatar</a>
       <a class="account-nav" href="/dashboard">Akun saya</a>
       <button class="icon-btn" id="bell" title="Bunyi & notifikasi saat video selesai">🔕</button>
-      <button class="icon-btn" id="voucherBtn" title="Tukar kode voucher">🎟️ <span class="hide-sm">Voucher</span></button>
+      <button class="icon-btn" id="voucherBtn" style="display:none" title="Tukar kode voucher">🎟️ <span class="hide-sm">Voucher</span></button>
       <span class="quota" id="quota"></span>
     </div>
   </nav>
@@ -533,7 +533,7 @@ function videoOptions() {
 $("#splitSeries").onclick = async () => {
   try {
     const { showSplitSeries } = await import("/series/split.js");
-    showSplitSeries({ script: $("#prompt").value, options: videoOptions(), fetcher: studioFetch, admin: Q.admin,
+    showSplitSeries({ script: $("#prompt").value, options: videoOptions(), fetcher: studioFetch, metered: Q.remaining !== null,
       onCreated: async count => {
         $("#search").value = "";
         $("#filter [data-v=all]").click();
@@ -547,7 +547,6 @@ $("#splitSeries").onclick = async () => {
 $("#go").onclick = async () => {
   const prompt = $("#prompt").value.trim();
   if (prompt.length < 5) { $("#prompt").focus(); return toast("Tulis dulu video tentang apa"); }
-  if (!Q.admin && Q.remaining <= 0) return popup("limit");
   $("#go").disabled = true;
   try {
     const options = videoOptions();
@@ -555,24 +554,30 @@ $("#go").onclick = async () => {
     const j = await r.json();
     if (r.status === 402 || j.code === "limit") { await loadQuota(); $("#go").disabled = false; return popup("limit"); }
     if (!r.ok) throw new Error(j.error);
-    await loadQuota(); if (!Q.admin) popup("ok"); else toast("✨ Video sedang dibuat"); await loadJobs(); document.querySelector(".sec-h").scrollIntoView({ behavior: "smooth" });
+    await loadQuota(); if (Q.remaining !== null) popup("ok"); else toast("✨ Video sedang dibuat"); await loadJobs(); document.querySelector(".sec-h").scrollIntoView({ behavior: "smooth" });
   } catch (e) { toast("Gagal: " + e.message); }
   $("#go").disabled = false;
 };
 
 // ---------- kuota & voucher ----------
-let Q = { admin: false, used: 0, limit: 3, remaining: 3 };
+let Q = { admin: false, used: 0, limit: null, remaining: null };
 const paintQuota = () => {
   const el = $("#quota");
   $("#advLink").style.display = Q.admin ? "" : "none";
   $("#adminLink").style.display = Q.admin ? "" : "none";
-  $("#voucherBtn").style.display = Q.admin ? "none" : "";
+  $("#voucherBtn").style.display = Q.remaining === null ? "none" : "";
   el.style.display = "inline-flex";
   if (Q.admin) { el.innerHTML = "👑 <b>Admin</b> · tanpa batas"; return; }
+  if (Q.remaining === null) { el.textContent = "Video tanpa batas"; return; }
   const bars = Math.min(Q.limit, 10);
   el.innerHTML = `<span class="bars">${Array.from({ length: bars }, (_, i) => `<i class="${i < Math.min(Q.remaining, bars) ? "on" : ""}"></i>`).join("")}</span><span><b>${Q.remaining}</b> dari ${Q.limit} video</span>`;
 };
-const loadQuota = async () => { try { Q = await (await studioFetch("/api/quota")).json(); paintQuota(); } catch {} };
+const loadQuota = async () => {
+  try {
+    const response = await studioFetch("/api/quota");
+    if (response.ok) { Q = await response.json(); paintQuota(); }
+  } catch {}
+};
 const popup = (kind) => {
   const used = Math.min(Q.used, Q.limit);
   const n = Math.min(Q.limit, 6);
@@ -597,6 +602,7 @@ const popup = (kind) => {
   $("#pop").classList.add("show");
   if (kind !== "ok") setTimeout(() => $("#vcode").focus(), 200);
 };
+const cancelMessage = () => Q.remaining === null ? "Batalkan video ini?" : "Batalkan video ini? Kuota yang sudah terpakai tidak kembali.";
 $("#popBtn").onclick = () => $("#pop").classList.remove("show");
 $("#pop").onclick = (e) => { if (e.target.id === "pop") $("#pop").classList.remove("show"); };
 $("#voucherBtn").onclick = () => popup("voucher");
@@ -723,7 +729,7 @@ $("#jobs").addEventListener("click", async (e) => {
     if (!video) return;
     try {
       const { showEpisode } = await import("/series/studio.js");
-      showEpisode(video, { fetcher: studioFetch, localScript: true, admin: Q.admin, onCreated: async result => {
+      showEpisode(video, { fetcher: studioFetch, localScript: true, metered: Q.remaining !== null, onCreated: async result => {
         $("#search").value = "";
         $("#filter [data-v=all]").click();
         await Promise.all([loadQuota(), loadJobs()]);
@@ -754,7 +760,7 @@ $("#jobs").addEventListener("click", async (e) => {
   const del = t("del"), cp = t("copy"), rv = t("review"), pl = t("plan"), ru = t("reuse"), rs = t("revise");
   if (rs) openSheet(rs.dataset.revise, "revise");
   if (cp) { try { await navigator.clipboard.writeText(location.origin + cp.dataset.copy); toast("✓ Link disalin"); } catch { toast(location.origin + cp.dataset.copy); } }
-  if (del) { const j = JOBS.find((x) => x.id === del.dataset.del); if (!confirm(j && j.status === "review" ? "Batalkan video ini? Kuota yang sudah terpakai tidak kembali." : "Hapus video ini?")) return; await studioFetch(`/api/jobs/${del.dataset.del}`, { method: "DELETE" }); lastHTML = ""; loadJobs(); }
+  if (del) { const j = JOBS.find((x) => x.id === del.dataset.del); if (!confirm(j && j.status === "review" ? cancelMessage() : "Hapus video ini?")) return; await studioFetch(`/api/jobs/${del.dataset.del}`, { method: "DELETE" }); lastHTML = ""; loadJobs(); }
   if (rv) openSheet(rv.dataset.review, "review");
   if (pl) openSheet(pl.dataset.plan, "view");
   if (ru) { const j = JOBS.find((x) => x.id === ru.dataset.reuse); if (j) { $("#prompt").value = j.prompt; store.set("prompt", j.prompt); window.scrollTo({ top: 0, behavior: "smooth" }); setTimeout(() => $("#prompt").focus(), 400); toast("Prompt dimuat. Ubah pengaturan bila perlu, lalu klik Buat Video."); } }
@@ -861,7 +867,7 @@ $("#shGo").onclick = async () => {
   $("#shGo").disabled = false;
 };
 $("#shCancel").onclick = async () => {
-  if (!SH || !confirm("Batalkan video ini? Kuota yang sudah terpakai tidak kembali.")) return;
+  if (!SH || !confirm(cancelMessage())) return;
   await studioFetch(`/api/jobs/${SH.id}`, { method: "DELETE" }); closeSheet(); lastHTML = ""; loadJobs();
 };
 

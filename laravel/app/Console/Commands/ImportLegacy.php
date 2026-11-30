@@ -129,6 +129,7 @@ class ImportLegacy extends Command
                 DB::table('imports')->insert(['name' => 'legacy-v1']);
                 DB::table('studio_settings')->where('id',1)->update([
                     'free_limit' => $config['freeLimit'] ?? 3, 'buy_text' => $config['buyText'] ?? '',
+                    'video_quota_enabled' => ($config['videoQuotaEnabled'] ?? false) === true,
                 ]);
                 $ipByDevice = [];
                 foreach (array_merge(array_values($stats), array_values($jobs)) as $row) {
@@ -156,7 +157,7 @@ class ImportLegacy extends Command
                         'id' => $id, 'name' => $j['title'] ?? $id, 'title' => $j['title'] ?? $id, 'status' => $j['status'],
                         'kind' => $j['kind'] ?? 'manual', 'options' => Arr::only($j, ['engine','provider','style']),
                         'tokens' => ['input' => 0, 'output' => $j['tokens'] ?? 0], 'error' => $j['error'] ?? '',
-                    ] : Arr::except($j, ['device','ip','admin','apiKey']);
+                    ] : Arr::except($j, ['device','ip','admin','apiKey','quotaCharged']);
                     $job += Arr::only($stat, ['started','created','finished','duration']);
                     $job['kind'] ??= 'manual';
                     $job['log'] ??= [];
@@ -175,10 +176,18 @@ class ImportLegacy extends Command
                         }
                     }
                     $root = $job['root'] ?? $id;
+                    $charge = null;
+                    if ($job['kind'] === 'auto' && in_array($job['status'], ['antri','review'], true)) {
+                        if ($root !== $id) {
+                            $charge = 'revision';
+                        } elseif ($owner && ($j['quotaCharged'] ?? true)) {
+                            $charge = 'legacy';
+                        }
+                    }
                     $video = Video::create(['id' => $id, 'user_id' => $account, 'legacy_owner' => $owner, 'kind' => $job['kind'],
                         'status' => $job['status'], 'root_id' => $root, 'payload' => $job,
                         'revisions_used' => $usage['revs'][$id] ?? 0,
-                        'charge' => in_array($job['status'], ['antri','review'], true) && $job['kind'] === 'auto' ? ($root !== $id ? 'revision' : ($owner ? 'legacy' : null)) : null,
+                        'charge' => $charge,
                         'created_at' => Carbon::createFromTimestampMs($job['created']),
                         'updated_at' => Carbon::createFromTimestampMs($job['finished'] ?? $job['created'])]);
                     if ($archived) {
